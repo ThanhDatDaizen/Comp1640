@@ -1,0 +1,58 @@
+const User = require('../models/User');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+
+
+exports.register = async (req, res) => {
+    try {
+        const { email, password, roleId, departmentId, fullname } = req.body;
+
+        const existingUser = await User.findOne({ email });
+        if (existingUser) {
+            return res.status(400).json({ message: 'Email này đã được đăng ký. Vui lòng sử dụng email khác.' });
+        }
+
+        const salt = await bcrypt.genSalt(10);
+        const hashedPassword = await bcrypt.hash(password, salt);
+
+        const user = new User({
+            email,
+            password: hashedPassword,
+            Fullname: fullname,
+            roleId: roleId,
+            departmentId: departmentId,
+        });
+
+        await user.save();
+        res.status(201).json({ message: 'Đăng ký thành công' });
+    } catch (error) {
+        res.status(500).json({ message: 'Lỗi đăng ký: ' + error.message });
+    }
+};
+
+exports.login = async (req, res) => {
+    try {
+        const { email, password } = req.body;
+
+        const user = await User.findOne({ email });
+        if (!user) return res.status(400).json({ message: 'Email hoặc mật khẩu không đúng' });
+
+        const isMatch = await bcrypt.compare(password, user.password);
+        if (!isMatch) return res.status(400).json({ message: 'Email hoặc mật khẩu không đúng' });
+
+        const token = jwt.sign(
+            { id: user._id, roleId: user.roleId, departId: user.departmentId },
+            process.env.JWT_SECRET || "SECRET_KEY_CUA_BAN",
+            { expiresIn: '1h' }
+        );
+
+        res.status(200).json({ 
+            message: 'Đăng nhập thành công',
+            token: token,
+            roleId: user.roleId
+        });
+    } catch (error) {
+        console.log(error);
+        res.status(500).json({ message: 'Lỗi Máy Chủ' });
+}
+};
